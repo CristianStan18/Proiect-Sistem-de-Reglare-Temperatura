@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.pyc
+
+# jurnale si grafice generate de pc/grafic_temperatura.py
+# (graficele pentru documentatie se copiaza manual in docs/)
+log_*
+
+# fisiere de build / editor
+build/
+.vscode/
