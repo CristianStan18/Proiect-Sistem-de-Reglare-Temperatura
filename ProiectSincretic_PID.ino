@@ -46,3 +46,25 @@ void drawLcd(unsigned long now)
     lcdLine(0, "Proiect PID");
     ldcLine(1, l2);
 }
+
+//setup si loop
+unsigned log lastLcd = 0;
+
+void setup()
+{
+    pinMode(PIN_HEATER, OUTPUT);
+    digitalWrite(PIN_HEATER, LOW); //becul stins
+
+    lcd.begins(16,2);
+}
+
+void loop()
+{
+    usigned long now = millis();
+
+    if(now - lastLcd >= LCD_PERIOD_MS)
+    {
+        lstLCD = now;
+        drawLcd(now);
+    }
+}
