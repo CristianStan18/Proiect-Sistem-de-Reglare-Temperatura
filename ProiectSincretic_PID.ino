@@ -38,3 +38,11 @@ char lcdLine(uint8_t row, const char *s)
         strcpy(lcdCache[row], buf);
     }
 }
+
+void drawLcd(unsigned long now)
+{
+    char l2[17];
+    sprintf(l2, "t=%lus", now/1000);
+    lcdLine(0, "Proiect PID");
+    ldcLine(1, l2);
+}
