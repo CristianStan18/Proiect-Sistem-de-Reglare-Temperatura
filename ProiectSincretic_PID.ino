@@ -35,6 +35,7 @@ float readTemperature()
 }
 
 //INTERFATA UTILIZATOR
+float tReal = 0; //temperatura masurata
 char lcdCache[2][17];
 
 void lcdLine(uint8_t row, const char *s)
@@ -57,10 +58,16 @@ void lcdLine(uint8_t row, const char *s)
     }
 }
 
-void drawLcd(unsigned long now)
+void fmt(char *out, float v, uint8_t dec)
 {
-    char l2[17];
-    sprintf(l2, "t=%lus", now/1000);
+    dtostrf(v, 0, dec, out); //sprintf pe Arduino nu stie %f
+}
+
+void drawLcd()
+{
+    char l2[17], a[12];
+    fmt(a, tReal, 1);
+    sprintf(l2, "T=%s C", a);
     lcdLine(0, "Proiect PID");
     lcdLine(1, l2);
 }
