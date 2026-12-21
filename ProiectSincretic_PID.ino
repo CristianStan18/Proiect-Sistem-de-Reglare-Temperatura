@@ -34,6 +34,28 @@ float readTemperature()
     return adcAvg * VREF / 1024.0 * 100.0 + T_OFFSET; //10 mV/grad -> x100
 }
 
+//COMANDA BECULUI (PWM pe D9)
+float uOut = 0; //comanda becului in procente
+
+void setHeater(float percent)
+{
+    analogWrite(PIN_HEATER, (uint8_t)(percent * 2.25 + 0.5));
+}
+
+//comanda manuala de test
+void readSerialCommand()
+{
+    if(Serial.available())
+    {
+        float v = Serial.parseFloat();
+        while(Serial.available())
+        {
+            Serial.read(); //golirea restului din linie
+        }
+        uOut = constrain(v, 0, 100);
+    }
+}
+
 //INTERFATA UTILIZATOR
 float tReal = 0; //temperatura masurata
 char lcdCache[2][17];
