@@ -19,6 +19,52 @@ const float T_OFFSET = 0.0; //corectie de offset a senzorului, in grade C
 const unsigned long TS_MS = 500; //perioada de esantionare
 const unsigned long LCD_PERIOD_MS = 250;
 
+//BUTOANE: debounce, detectarea apasarii, auto-repetare pe + si -
+enum {B_OK, B_CANCEL, B_PLUS, B_MINUS, B_COUNT};
+const uint8_t BTN_PINS[B_COUNT] = {PIN_BTN_OK, PIN_BTN_CANCEL, PIN_BTN_PLUS, PIN_BTN_MINUS};
+const unsigned long DEBOUNCE_MS = 30, REPEAT_DELAY_MS = 500, REPEAT_MS = 120;
+
+struct Button
+{
+    bool raw, pressed; //citirea bruta si starea stabila
+    unsigned long tRaw, tNext; //momentul ultimei schimbari si al urmatoarei repetari
+    uint8_t reps; //numarul de auto-repetari (pentru accelerare)
+};
+Button btn[B_COUNT];
+
+uint8_t readButtons(unsigned long now) //intoarce o masca: bitul i = butonul i a fost apasat
+{
+    uint8_t ev = 0;
+    for(uint8_t i=0;i<B_COUNT;i++){
+        Button &b = btn[i];
+        bool r = digitalRead(BTN_PINS[i]) == LOW; //apasat = LOW (pull-up intern)
+        
+        if(r != b.raw){
+            b.raw = r;
+            b.tRaw = now;
+        } 
+        
+        if(now - b.tRaw >=DEBOUNCE_MS && b.pressed != b.raw) //stabil de 30 ms
+        {
+            b.pressed = b.raw;
+            if(b.pressed){
+                ev |= 1 << i;
+                b.reps = 0;
+                b.tNext = now + REPEAT_DELAY_MS;
+            }
+        }
+
+        if(b.pressed && (i == B_PLUS || i == B_MINUS) && (long)(now - b.tNext) >= 0) //tinut apasat
+        {
+            ev |= 1 << i;
+            if(b.reps < 255)
+                b.reps++;
+            b.tNext = now + REPEAT_MS;
+        }
+    }
+    return ev;
+}
+
 //MASURAREA TEMPERATURII
 float adcAvg = 0;
 float readTemperature()
@@ -57,6 +103,8 @@ void readSerialCommand()
 }
 
 //INTERFATA UTILIZATOR
+const char *const BTN_NAMES[B_COUNT] = {"OK", "Cancel", "+", "-"};
+const char *lastBtn = "-"; //test: ultimul buton apasat, afisat pe LCD
 float tReal = 0; //temperatura masurata
 char lcdCache[2][17];
 
@@ -89,8 +137,8 @@ void drawLcd()
 {
     char l1[17], l2[17], a[12];
     fmt(a, tReal, 1);
-    sprintf(l1, "T=%s C", a);
-    sprintf(l2, "u=%u%%", (unsigned)(uOut + 0.5));
+    sprintf(l1, "T=%s u=%u%%", a, (unsigned)(uOut + 0.5));
+    sprintf(l2, "Buton: %s", lastBtn);
     lcdLine(0, l1);
     lcdLine(1, l2);
 }
@@ -115,6 +163,9 @@ void setup()
     pinMode(PIN_HEATER, OUTPUT);
     setHeater(0); //becul stins
 
+    for(uint8_t i=0;i<B_COUNT;i++)
+        pinMode(BTN_PINS[i], INPUT_PULLUP);
+
     Serial.begin(115200);
     lcd.begin(16,2);
 
@@ -130,6 +181,11 @@ void setup()
 void loop()
 {
     unsigned long now = millis();
+    uint8_t ev = readButtons(now);
+    for(uint8_t i=0;i<B_COUNT;i++){
+        if(ev & (1 << i))
+            lastBtn = BTN_NAMES[i];
+    }
     readSerialCommand();
 
     if(now - lastSample >= TS_MS)
