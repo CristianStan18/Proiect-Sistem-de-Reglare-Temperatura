@@ -39,7 +39,7 @@ float uOut = 0; //comanda becului in procente
 
 void setHeater(float percent)
 {
-    analogWrite(PIN_HEATER, (uint8_t)(percent * 2.25 + 0.5));
+    analogWrite(PIN_HEATER, (uint8_t)(percent * 2.55 + 0.5));
 }
 
 //comanda manuala de test
@@ -99,6 +99,12 @@ void drawLcd()
 void controlStep()
 {
     tReal = readTemperature();
+    setHeater(uOut); //comanda manuala de test, din Serial Monitor
+
+    Serial.print(F("T="));
+    Serial.print(tReal, 2);
+    Serial.print(F(" u="));
+    Serial.println(uOut, 0);
 }
 
 //setup si loop
@@ -107,8 +113,9 @@ unsigned long lastSample = 0, lastLcd = 0;
 void setup()
 {
     pinMode(PIN_HEATER, OUTPUT);
-    digitalWrite(PIN_HEATER, LOW); //becul stins
+    setHeater(0); //becul stins
 
+    Serial.begin(115200);
     lcd.begin(16,2);
 
     analogReference(INTERNAL); //1,1 V -> rezolutie ~0,1 grade
@@ -123,6 +130,7 @@ void setup()
 void loop()
 {
     unsigned long now = millis();
+    readSerialCommand();
 
     if(now - lastSample >= TS_MS)
     {
