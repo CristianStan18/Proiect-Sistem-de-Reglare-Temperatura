@@ -87,10 +87,11 @@ void fmt(char *out, float v, uint8_t dec)
 
 void drawLcd()
 {
-    char l2[17], a[12];
+    char l1[17], l2[17], a[12];
     fmt(a, tReal, 1);
-    sprintf(l2, "T=%s C", a);
-    lcdLine(0, "Proiect PID");
+    sprintf(l1, "T=%s C", a);
+    sprintf(l2, "u=%u%%", (unsigned)(uOut + 0.5));
+    lcdLine(0, l1);
     lcdLine(1, l2);
 }
 
