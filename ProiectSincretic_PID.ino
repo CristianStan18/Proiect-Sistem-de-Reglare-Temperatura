@@ -14,7 +14,25 @@ LiquidCrystal lcd(PIN_LCD_RS, PIN_LCD_EN, PIN_LCD_D4, PIN_LCD_D5, PIN_LCD_D6, PI
 
 
 //Constante de configurare
+const float VREF = 1.100; //referinta interna de 1,1 V (se calibreaza mai tarziu)
+const float T_OFFSET = 0.0; //corectie de offset a senzorului, in grade C
+const unsigned long TS_MS = 500; //perioada de esantionare
 const unsigned long LCD_PERIOD_MS = 250;
+
+//MASURAREA TEMPERATURII
+float adcAvg = 0;
+float readTemperature()
+{
+    uint16_t sum = 0;
+
+    for(uint8_t i=0; i<16; i++)
+    {
+        sum += analogRead(PIN_LM35); //mediere pe 16 esantioane
+    }
+
+    adcAvg = sum/16.0;
+    return adcAvg * VREF / 1024.0 * 100.0 + T_OFFSET; //10 mV/grad -> x100
+}
 
 //INTERFATA UTILIZATOR
 char lcdCache[2][17];
