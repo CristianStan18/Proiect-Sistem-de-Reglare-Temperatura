@@ -136,6 +136,7 @@ void readSerialCommand()
 UiState ui = UI_MENU;
 const uint8_t MENU_ITEMS = P_COUNT + 1; //0 = Start, 1..7 = parametrii
 uint8_t menuIdx = 0;
+float editVal = 0; //valoarea parametrului in timpul editarii
 
 float tReal = 0; //temperatura masurata
 
@@ -169,9 +170,37 @@ void handleButtons(uint8_t ev)
                 menuIdx = (menuIdx + MENU_ITEMS - 1) % MENU_ITEMS; //anteriorul
             if(cancel)
                 menuIdx = 0; //inapoi la Start
-            if(ok && menuIdx == 0)
-                showMessage("Start:", "neimplementat", 800);
+            if(ok){
+                if(menuIdx == 0)
+                    showMessage("Start:", "neimplementat", 800);
+                else{
+                    editVal = par[menuIdx - 1]; //pornesc de la valoarea curenta
+                    ui = UI_EDIT;
+                }
+            }
             break;
+        
+        case UI_EDIT:
+        {
+            const ParamInfo &pi = PINFO[menuIdx - 1];
+            if(plus || minus){
+                uint8_t reps = plus ? btn[B_PLUS].reps : btn[B_MINUS].reps;
+                float step = pi.step * (reps > 10 ? 10 : 1); //tinut apasat -> pas x10
+                editVal += plus ? step : -step;
+                editVal = round(editVal / pi.step) * pi.step; //fara erori de rotunjire acumulate
+                editVal = constrain(editVal, pi.minV, pi.maxV);
+            }
+            if(ok){
+                par[menuIdx - 1] = editVal; //salvez valoarea noua
+                ui = UI_MENU;
+                showMessage("Valoare", "setata", 800);
+            }
+            if(cancel){
+                ui = UI_MENU; //renunt, par[] ramane neschimbat
+                showMessage("Modificare", "anulata", 800);
+            }
+            break;
+        }
 
         default:
             break;
@@ -244,6 +273,15 @@ void drawLcd(unsigned long now)
                 sprintf(l2, "%-9sT%s", val, b);
             }
             break;
+
+        case UI_EDIT:
+        {
+            char val[12];
+            formatParam(val, menuIdx - 1, editVal);
+            sprintf(l1, "%-12s%s", PINFO[menuIdx - 1].name, "EDIT");
+            sprintf(l2, "< %s >", val);
+            break;
+        }
 
         default:
             l1[0] = l2[0] = 0;
