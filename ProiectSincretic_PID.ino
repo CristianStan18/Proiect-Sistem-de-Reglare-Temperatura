@@ -72,8 +72,14 @@ void drawLcd()
     lcdLine(1, l2);
 }
 
+//pasul de control (la fiecare TS)
+void controlStep()
+{
+    tReal = readTemperature();
+}
+
 //setup si loop
-unsigned long lastLcd = 0;
+unsigned long lastSample = 0, lastLcd = 0;
 
 void setup()
 {
@@ -81,15 +87,29 @@ void setup()
     digitalWrite(PIN_HEATER, LOW); //becul stins
 
     lcd.begin(16,2);
+
+    analogReference(INTERNAL); //1,1 V -> rezolutie ~0,1 grade
+    for (uint8_t i = 0; i < 8; i++)
+        analogRead(PIN_LM35); //primele citiri dupa comutare sunt gresite
+    delay(10);
+
+    tReal = readTemperature();
+    lastSample = millis();
 }
 
 void loop()
 {
     unsigned long now = millis();
 
+    if(now - lastSample >= TS_MS)
+    {
+        lastSample += TS_MS;
+        controlStep();
+    }
+
     if(now - lastLcd >= LCD_PERIOD_MS)
     {
         lastLcd = now;
-        drawLcd(now);
+        drawLcd();
     }
 }
