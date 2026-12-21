@@ -12,12 +12,42 @@ const uint8_t PIN_LED = 13; //led de pe placa
 
 LiquidCrystal lcd(PIN_LCD_RS, PIN_LCD_EN, PIN_LCD_D4, PIN_LCD_D5, PIN_LCD_D6, PIN_LCD_D7);
 
+//tipurile folosite in semnaturi de functii stau aici, sus:
+//Arduino IDE genereaza automat prototipurile inaintea primei functii din fisier
+enum UiState {UI_MENU, UI_EDIT, UI_RUN, UI_DONE, UI_ERROR}; //starile interfetei
+
 
 //Constante de configurare
 const float VREF = 1.100; //referinta interna de 1,1 V (se calibreaza mai tarziu)
 const float T_OFFSET = 0.0; //corectie de offset a senzorului, in grade C
 const unsigned long TS_MS = 500; //perioada de esantionare
 const unsigned long LCD_PERIOD_MS = 250;
+
+//PARAMETRI EDITABILI
+enum {P_TSET, P_TINC, P_TMEN, P_TRAC, P_KP, P_KI, P_KD, P_COUNT};
+
+struct ParamInfo
+{
+    const char *name;
+    float minV, maxV, step;
+    uint8_t decimals;
+    const char *unit;
+    float def;
+};
+
+const ParamInfo PINFO[P_COUNT] =
+{
+    //nume           min     max    pas  zec  unit  implicit
+    {"Tset",        25.0,   90.0,  0.5,  1, "C",   50.0},
+    {"t incalzire",  0.0, 3600.0,  5.0,  0, "s",  180.0},
+    {"t mentinere",  0.0, 3600.0,  5.0,  0, "s",  180.0},
+    {"t racire",     0.0, 3600.0,  5.0,  0, "s",  300.0},
+    {"Kp",           0.0,  100.0,  0.1,  1, "",     8.0},
+    {"Ki",           0.0,   10.0, 0.01,  2, "",    0.08},
+    {"Kd",           0.0,  500.0,  0.5,  1, "",    20.0},
+};
+
+float par[P_COUNT]; //valorile curente ale parametrilor
 
 //BUTOANE: debounce, detectarea apasarii, auto-repetare pe + si -
 enum {B_OK, B_CANCEL, B_PLUS, B_MINUS, B_COUNT};
@@ -103,9 +133,51 @@ void readSerialCommand()
 }
 
 //INTERFATA UTILIZATOR
-const char *const BTN_NAMES[B_COUNT] = {"OK", "Cancel", "+", "-"};
-const char *lastBtn = "-"; //test: ultimul buton apasat, afisat pe LCD
+UiState ui = UI_MENU;
+const uint8_t MENU_ITEMS = P_COUNT + 1; //0 = Start, 1..7 = parametrii
+uint8_t menuIdx = 0;
+
 float tReal = 0; //temperatura masurata
+
+//mesaj temporar pe LCD
+char msg1[17], msg2[17];
+unsigned long msgUntil = 0;
+
+void showMessage(const char *a, const char *b, unsigned long ms)
+{
+    strncpy(msg1, a, 16);
+    msg1[16] = 0;
+    strncpy(msg2, b, 16);
+    msg2[16] = 0;
+    msgUntil = millis() + ms;
+}
+
+void handleButtons(uint8_t ev)
+{
+    if(!ev)
+        return;
+
+    bool ok = ev & (1 << B_OK), cancel = ev & (1 << B_CANCEL);
+    bool plus = ev & (1 << B_PLUS), minus = ev & (1 << B_MINUS);
+
+    switch(ui)
+    {
+        case UI_MENU:
+            if(plus)
+                menuIdx = (menuIdx + 1) % MENU_ITEMS; //urmatorul, cu revenire la inceput
+            if(minus)
+                menuIdx = (menuIdx + MENU_ITEMS - 1) % MENU_ITEMS; //anteriorul
+            if(cancel)
+                menuIdx = 0; //inapoi la Start
+            if(ok && menuIdx == 0)
+                showMessage("Start:", "neimplementat", 800);
+            break;
+
+        default:
+            break;
+    }
+}
+
 char lcdCache[2][17];
 
 void lcdLine(uint8_t row, const char *s)
@@ -133,12 +205,50 @@ void fmt(char *out, float v, uint8_t dec)
     dtostrf(v, 0, dec, out); //sprintf pe Arduino nu stie %f
 }
 
-void drawLcd()
+void formatParam(char *out, uint8_t i, float v) //valoare + unitate, ex. "50.0 C"
 {
-    char l1[17], l2[17], a[12];
-    fmt(a, tReal, 1);
-    sprintf(l1, "T=%s u=%u%%", a, (unsigned)(uOut + 0.5));
-    sprintf(l2, "Buton: %s", lastBtn);
+    char num[10];
+    fmt(num, v, PINFO[i].decimals);
+    if(PINFO[i].unit[0])
+        sprintf(out, "%s %s", num, PINFO[i].unit);
+    else
+        strcpy(out, num);
+}
+
+void drawLcd(unsigned long now)
+{
+    char l1[40], l2[40], a[12], b[12];
+
+    if((long)(msgUntil - now) > 0) //se afiseaza un mesaj temporar
+    {
+        lcdLine(0, msg1);
+        lcdLine(1, msg2);
+        return;
+    }
+
+    switch(ui)
+    {
+        case UI_MENU:
+            fmt(b, tReal, 1);
+            sprintf(a, "%u/%u", menuIdx + 1, MENU_ITEMS);
+            if(menuIdx == 0)
+            {
+                sprintf(l1, "%-12s%4s", "Start", a);
+                sprintf(l2, "%-9sT%s", "OK=start", b);
+            }
+            else
+            {
+                char val[12];
+                formatParam(val, menuIdx - 1, par[menuIdx - 1]);
+                sprintf(l1, "%-12s%4s", PINFO[menuIdx - 1].name, a);
+                sprintf(l2, "%-9sT%s", val, b);
+            }
+            break;
+
+        default:
+            l1[0] = l2[0] = 0;
+            break;
+    }
     lcdLine(0, l1);
     lcdLine(1, l2);
 }
@@ -174,18 +284,19 @@ void setup()
         analogRead(PIN_LM35); //primele citiri dupa comutare sunt gresite
     delay(10);
 
+    for(uint8_t i = 0; i < P_COUNT; i++)
+        par[i] = PINFO[i].def; //deocamdata doar valorile implicite
+
     tReal = readTemperature();
+    showMessage("Regulator PID", "", 1500);
     lastSample = millis();
 }
 
 void loop()
 {
     unsigned long now = millis();
-    uint8_t ev = readButtons(now);
-    for(uint8_t i=0;i<B_COUNT;i++){
-        if(ev & (1 << i))
-            lastBtn = BTN_NAMES[i];
-    }
+
+    handleButtons(readButtons(now));
     readSerialCommand();
 
     if(now - lastSample >= TS_MS)
@@ -197,6 +308,6 @@ void loop()
     if(now - lastLcd >= LCD_PERIOD_MS)
     {
         lastLcd = now;
-        drawLcd();
+        drawLcd(now);
     }
 }
